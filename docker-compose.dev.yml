@@ -1,0 +1,63 @@
+version: '3.8'
+
+# For development: run this instead of docker-compose.yml
+# Usage: docker-compose -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: nirnay_marg_db_dev
+    environment:
+      POSTGRES_DB: nirnay_marg
+      POSTGRES_USER: nirnay_user
+      POSTGRES_PASSWORD: nirnay_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nirnay_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: nirnay_marg_backend_dev
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://nirnay_user:nirnay_pass@postgres:5432/nirnay_marg
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - UPLOAD_DIR=/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - ./uploads:/app/uploads
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    stdin_open: true
+    tty: true
+
+  frontend:
+    image: node:18-alpine
+    container_name: nirnay_marg_frontend_dev
+    ports:
+      - "3000:3000"
+    working_dir: /app
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+      - DANGEROUSLY_DISABLE_HOST_CHECK=true
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: bash -c "npm install && npm start"
+    stdin_open: true
+    tty: true
+
+volumes:
+  postgres_data_dev:
