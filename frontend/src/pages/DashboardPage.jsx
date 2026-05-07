@@ -190,6 +190,12 @@ const DashboardPage = () => {
                   <tr key={plan.id}>
                     <td className="font-semibold">{plan.case_record_id.substring(0, 8)}</td>
                     <td>{plan.action_description.substring(0, 30)}...</td>
+                    <td>
+                      {plan.action_description.substring(0, 30)}...
+                      {plan.source_page && (
+                        <span style={{ marginLeft: '0.5rem' }} className="badge badge-pending">Source: Pg {plan.source_page}</span>
+                      )}
+                    </td>
                     <td>{plan.responsible_department}</td>
                     <td>
                       <span className={`badge badge-${plan.priority}`}>

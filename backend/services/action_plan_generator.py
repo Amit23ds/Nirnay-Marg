@@ -56,11 +56,21 @@ class ActionPlanGeneratorService:
         # Determine responsible department
         responsible_dept = self._determine_responsible_department(direction, extracted_data)
 
+        # Determine appeal recommendation: default to 'Comply' unless direction suggests appeal
+        appeal_recommendation = "Comply"
+        if "quash" in direction_text or "set aside" in direction_text or extracted_data.get("outcome_for_government") == "unfavorable":
+            appeal_recommendation = "File Appeal"
+
+        compliance_deadline = None
+        if deadline_date:
+            compliance_deadline = deadline_date
+
         return {
             "case_record_id": case_record_id,
             "action_type": action_type,
             "action_description": direction.get("direction_text", ""),
             "responsible_department": responsible_dept,
+            "responsible_authority": responsible_dept,
             "responsible_officer": None,
             "priority": priority,
             "deadline_date": deadline_date,
@@ -69,6 +79,9 @@ class ActionPlanGeneratorService:
             "appeal_court": None,
             "is_appeal_recommended": False,
             "appeal_reason": None,
+            "appeal_recommendation": appeal_recommendation,
+            "appeal_limitation_period": extracted_data.get("appeal_information", {}).get("limitation_period"),
+            "compliance_deadline": compliance_deadline,
             "specific_steps": self._generate_specific_steps(action_type, direction),
             "ai_confidence": 0.85
         }
@@ -218,6 +231,7 @@ class ActionPlanGeneratorService:
             "action_description": f"File appeal to {appeal_info.get('appeal_court', 'higher court')} against the judgment",
             "responsible_department": extracted_data.get("respondent", "Government"),
             "responsible_officer": None,
+            "responsible_authority": extracted_data.get("government_department_involved", "Government"),
             "priority": "high",
             "deadline_date": deadline_date,
             "deadline_days": deadline_days,
@@ -225,6 +239,9 @@ class ActionPlanGeneratorService:
             "appeal_court": appeal_info.get("appeal_court"),
             "is_appeal_recommended": True,
             "appeal_reason": appeal_info.get("grounds_for_appeal", ""),
+            "appeal_recommendation": "File Appeal",
+            "appeal_limitation_period": appeal_info.get("limitation_period"),
+            "compliance_deadline": deadline_date,
             "specific_steps": "\n".join([
                 "1. Consult with senior legal counsel",
                 "2. Review judgment and identify appeal grounds",

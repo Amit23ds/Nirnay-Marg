@@ -1,7 +1,12 @@
+"""AI extractor using AWS Bedrock (Anthropic Claude) via boto3.
+
+Replaces previous OpenAI usage. Keeps same public interface and mock fallback.
+"""
+
 import json
 import re
-from typing import Optional
 import os
+from typing import Optional
 from dotenv import load_dotenv
 from .mock_data import get_mock_extracted_data
 
@@ -10,94 +15,92 @@ load_dotenv()
 
 class AIExtractorService:
     def __init__(self):
-        self.api_key = os.getenv("OPENAI_API_KEY")
-        self.use_mock = not self.api_key or self.api_key == "your_openai_api_key_here"
-        
+        # AWS Bedrock credentials
+        self.aws_region = os.getenv("AWS_REGION")
+        self.aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+        self.aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+        self.model_id = os.getenv("BEDROCK_MODEL_ID", "us.anthropic.claude-opus-4-6-v1:0")
+
+        # Use mock if AWS credentials are missing
+        self.use_mock = not (self.aws_region and self.aws_access_key and self.aws_secret_key)
+
         if not self.use_mock:
-            from openai import OpenAI
-            self.client = OpenAI(api_key=self.api_key)
+            import boto3
+            from botocore.config import Config
+
+            session = boto3.session.Session(
+                aws_access_key_id=self.aws_access_key,
+                aws_secret_access_key=self.aws_secret_key,
+                region_name=self.aws_region
+            )
+            self.client = session.client('bedrock', config=Config(retries={'max_attempts': 3}))
 
     async def extract_case_information(self, text: str, file_name: str) -> dict:
-        """Extract case information from court judgment text"""
-        
+        """Extract case information from court judgment text using AWS Bedrock (Anthropic Claude).
+        Keeps the same JSON output interface as before.
+        """
+
         if self.use_mock:
-            # Use mock data in demo mode
-            mock_data = get_mock_extracted_data()
-            return mock_data
+            return get_mock_extracted_data()
 
         try:
-            system_prompt = """You are a legal document analysis expert specializing in Indian court judgments. 
-Your task is to extract structured information from court judgment documents.
-Always respond with valid JSON only. Do not include any explanation outside JSON.
-If information is not found, use null. Be precise and accurate."""
-
-            user_prompt = f"""Analyze this court judgment and extract the following information in JSON format:
-
-{{
-  "case_number": "exact case number as written",
-  "case_title": "full case title/name",
-  "court_name": "name of the court",
-  "bench": "judge names if mentioned",
-  "date_of_order": "YYYY-MM-DD format or null",
-  "petitioner": "petitioner name(s)",
-  "respondent": "respondent name(s) - focus on government departments",
-  "subject_matter": "brief description of what case is about",
-  "key_directions": [
-    {{
-      "direction_number": 1,
-      "direction_text": "exact directive from judgment",
-      "compliance_required": true/false,
-      "deadline_mentioned": "specific deadline text or null",
-      "responsible_party": "who must comply"
-    }}
-  ],
-  "timelines": [
-    {{
-      "event": "what must happen",
-      "deadline": "YYYY-MM-DD or relative like '4 weeks from order'",
-      "type": "compliance/appeal/report/other"
-    }}
-  ],
-  "appeal_information": {{
-    "can_appeal": true/false,
-    "limitation_period": "standard limitation period based on court type",
-    "appeal_court": "which court to appeal to",
-    "grounds_for_appeal": "if any mentioned"
-  }},
-  "penalty_or_compensation": {{
-    "mentioned": true/false,
-    "details": "description if any",
-    "amount": "amount if specified"
-  }},
-  "government_department_involved": "primary government department as respondent",
-  "nature_of_case": "writ/civil/criminal/service matter/land acquisition/other",
-  "outcome_for_government": "favorable/unfavorable/partial/neutral",
-  "compliance_urgency": "immediate/within_month/within_quarter/long_term"
-}}
-
-Court Judgment Text:
-{text[:4000]}"""  # Limit text to avoid token limit
-
-            response = self.client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.1,
-                max_tokens=2000
+            prompt = (
+                "You are a legal document analysis expert specializing in Indian court judgments.\n"
+                "Extract structured information from the following court judgment.\n"
+                "Return ONLY valid JSON. If a field is missing, use null. Do not include any explanation.\n\n"
+                "Fields to extract:\n"
+                "case_number, case_title, court_name, bench, date_of_order (YYYY-MM-DD), petitioner, respondent, "
+                "subject_matter, key_directions (list with direction_number, direction_text, compliance_required, "
+                "deadline_mentioned, responsible_party, page_number, char_offset), timelines, appeal_information, "
+                "penalty_or_compensation, government_department_involved, nature_of_case, outcome_for_government, "
+                "compliance_urgency\n\n"
             )
 
-            response_text = response.choices[0].message.content
-            extracted = json.loads(response_text)
+            # Limit input size to avoid very large payloads
+            payload_text = text[:35000]
+            full_prompt = prompt + "Court Judgment Text:\n" + payload_text
+
+            body = json.dumps({
+                "input": full_prompt,
+                "max_tokens_to_sample": 2000,
+                "temperature": 0.1
+            }).encode("utf-8")
+
+            response = self.client.invoke_model(
+                modelId=self.model_id,
+                contentType='application/json',
+                accept='application/json',
+                body=body
+            )
+
+            # Read response body
+            resp_bytes = response.get('body')
+            if hasattr(resp_bytes, 'read'):
+                resp_text = resp_bytes.read().decode('utf-8')
+            else:
+                resp_text = resp_bytes.decode('utf-8') if isinstance(resp_bytes, (bytes, bytearray)) else str(resp_bytes)
+
+            # Try to extract JSON from response text
+            try:
+                extracted = json.loads(resp_text)
+            except Exception:
+                # Some Bedrock models return a wrapper with 'output' or 'outputs' or raw text
+                # Attempt to find first JSON object in the text
+                start = resp_text.find('{')
+                end = resp_text.rfind('}')
+                if start != -1 and end != -1 and end > start:
+                    json_sub = resp_text[start:end+1]
+                    extracted = json.loads(json_sub)
+                else:
+                    # Fallback to mock
+                    return get_mock_extracted_data()
+
             return extracted
 
         except json.JSONDecodeError:
-            # If JSON parsing fails, return mock data
             return get_mock_extracted_data()
         except Exception as e:
-            print(f"AI extraction error: {str(e)}")
-            # Fallback to mock data
+            print(f"AI extraction error (Bedrock): {str(e)}")
             return get_mock_extracted_data()
 
     async def calculate_confidence(self, extracted_data: dict, source_text: str) -> dict:

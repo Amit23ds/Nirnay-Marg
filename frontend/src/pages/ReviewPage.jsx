@@ -9,6 +9,7 @@ const ReviewPage = () => {
   const { caseId } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [highlightTarget, setHighlightTarget] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -56,15 +57,16 @@ const ReviewPage = () => {
         ⚠️ Please review AI-extracted data before proceeding. Verify accuracy.
       </div>
 
-      <div className="verification-panel">
+      <div className="verification-panel" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
         <div>
           <ExtractionPanel
             extractedFields={data.extracted_fields}
             overallConfidence={data.case_record.overall_confidence}
+            onHighlight={(target) => setHighlightTarget(target)}
           />
         </div>
         <div>
-          <PDFViewer pdfUrl={data.pdf_url} caseTitle={data.case_record.case_title} />
+          <PDFViewer pdfUrl={data.pdf_url} caseTitle={data.case_record.case_title} highlightTarget={highlightTarget} />
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import ConfidenceBadge from './ConfidenceBadge';
 import EditableField from './EditableField';
 
-const ExtractionPanel = ({ extractedFields, onFieldUpdate, overallConfidence }) => {
+const ExtractionPanel = ({ extractedFields, onFieldUpdate, overallConfidence, onHighlight }) => {
   const [expandedField, setExpandedField] = useState(null);
 
   if (!extractedFields || extractedFields.length === 0) {
@@ -55,7 +55,7 @@ const ExtractionPanel = ({ extractedFields, onFieldUpdate, overallConfidence }) 
               {field.field_value}
             </p>
 
-            {field.source_snippet && (
+            {field.source_text_snippet && (
               <details style={{ marginBottom: '1rem' }}>
                 <summary style={{ cursor: 'pointer', color: 'var(--text-secondary)' }}>
                   Source Text
@@ -70,8 +70,17 @@ const ExtractionPanel = ({ extractedFields, onFieldUpdate, overallConfidence }) 
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  {field.source_snippet}
+                  {field.source_text_snippet}
                 </p>
+
+                <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => onHighlight && onHighlight({ page_number: field.page_number || field.source_page, char_offset: field.char_offset })}
+                  >
+                    🔦 Highlight in PDF
+                  </button>
+                </div>
               </details>
             )}
 

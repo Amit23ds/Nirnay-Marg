@@ -72,6 +72,8 @@ class ExtractedDataResponse(BaseModel):
     field_value: Optional[str]
     confidence_score: float
     source_page: Optional[int]
+    page_number: Optional[int]
+    char_offset: Optional[int]
     source_text_snippet: Optional[str]
     verification_status: str
     verified_by: Optional[str]
@@ -86,6 +88,8 @@ class ExtractedDataUpdate(BaseModel):
     reviewer_edit: Optional[str] = None
     verification_status: Optional[str] = None
     verified_by: Optional[str] = None
+    page_number: Optional[int] = None
+    char_offset: Optional[int] = None
 
 
 # Action Plan Schemas
@@ -93,6 +97,7 @@ class ActionPlanCreate(BaseModel):
     action_type: str
     action_description: str
     responsible_department: str
+    responsible_authority: Optional[str] = None
     priority: str
     deadline_date: Optional[date] = None
     deadline_days: Optional[int] = None
@@ -109,6 +114,7 @@ class ActionPlanResponse(BaseModel):
     action_description: str
     responsible_department: str
     responsible_officer: Optional[str]
+    responsible_authority: Optional[str]
     priority: str
     deadline_date: Optional[date]
     deadline_days: Optional[int]
@@ -116,6 +122,9 @@ class ActionPlanResponse(BaseModel):
     appeal_court: Optional[str]
     is_appeal_recommended: bool
     appeal_reason: Optional[str]
+    appeal_recommendation: Optional[str]
+    appeal_limitation_period: Optional[str]
+    compliance_deadline: Optional[str]
     specific_steps: Optional[str]
     ai_confidence: float
     verification_status: str
@@ -131,6 +140,7 @@ class ActionPlanResponse(BaseModel):
 class ActionPlanUpdate(BaseModel):
     action_description: Optional[str] = None
     responsible_department: Optional[str] = None
+    responsible_authority: Optional[str] = None
     deadline_date: Optional[date] = None
     priority: Optional[str] = None
     verification_status: Optional[str] = None
